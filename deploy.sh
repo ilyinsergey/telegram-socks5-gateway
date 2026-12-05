@@ -14,10 +14,15 @@ cd "$APP_DIR"
 SOCKS5_PORT="$(awk -F= '$1 == "SOCKS5_PORT" {print $2}' "$APP_DIR/.env" | tail -n 1)"
 [[ "$SOCKS5_PORT" =~ ^[0-9]{1,5}$ ]] || die "SOCKS5_PORT in .env is invalid."
 (( SOCKS5_PORT >= 1 && SOCKS5_PORT <= 65535 )) || die "SOCKS5_PORT is out of range."
+OWN_GATEWAY_RUNNING=0
 while IFS= read -r name; do
-  [[ "$name" == "telegram-socks5-awg-netns" ]] || die "Host port $SOCKS5_PORT is already published by container $name; no existing container was stopped."
+  if [[ "$name" == "telegram-socks5-awg-netns" ]]; then
+    OWN_GATEWAY_RUNNING=1
+  else
+    die "Host port $SOCKS5_PORT is already published by container $name; no existing container was stopped."
+  fi
 done < <(docker ps --filter "publish=$SOCKS5_PORT" --format '{{.Names}}')
-if ss -H -ltn "sport = :$SOCKS5_PORT" | grep -q .; then
+if [[ "$OWN_GATEWAY_RUNNING" -eq 0 ]] && ss -H -ltn "sport = :$SOCKS5_PORT" | grep -q .; then
   die "A host process is already listening on TCP/$SOCKS5_PORT; no existing service was stopped."
 fi
 
