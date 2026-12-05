@@ -1,4 +1,4 @@
-name: Validate gateway configuration and deployment readiness
+name: Validate final gateway build and deployment
 
 on:
   push:
