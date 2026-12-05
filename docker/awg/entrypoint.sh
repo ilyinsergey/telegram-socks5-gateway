@@ -4,7 +4,7 @@ set -Eeuo pipefail
 readonly CONF="/etc/amnezia/amneziawg/awg0.conf"
 readonly IFACE="awg0"
 readonly SOCKS_PORT="1080"
-readonly CORPORATE_CIDRS="\${CORPORATE_CIDRS:-172.16.200.0/24,192.168.0.0/23,192.168.4.0/23}"
+readonly CORPORATE_CIDRS="${CORPORATE_CIDRS:-172.16.200.0/24,192.168.0.0/23,192.168.4.0/23}"
 
 log() { printf '[AWG-NETNS] %s\n' "$*"; }
 die() { printf '[AWG-NETNS][ERROR] %s\n' "$*" >&2; exit 1; }
@@ -67,19 +67,20 @@ print(str(port))
 PY
 ) || die "Could not safely parse the AWG endpoint and AllowedIPs."
 
-[[ "\${#PROFILE_FIELDS[@]}" -eq 2 ]] || die "Unexpected AWG profile parser output."
-readonly ENDPOINT_IP="\${PROFILE_FIELDS[0]}"
-readonly ENDPOINT_PORT="\${PROFILE_FIELDS[1]}"
+[[ "${#PROFILE_FIELDS[@]}" -eq 2 ]] || die "Unexpected AWG profile parser output."
+readonly ENDPOINT_IP="${PROFILE_FIELDS[0]}"
+readonly ENDPOINT_PORT="${PROFILE_FIELDS[1]}"
 
-readonly GATEWAY="$(ip -4 route show default dev eth0 | awk '$1 == "default" && $2 == "via" {print $3; exit}')"
+GATEWAY="$(ip -4 route show default dev eth0 | awk '$1 == "default" && $2 == "via" {print $3; exit}')"
+readonly GATEWAY
 [[ -n "$GATEWAY" ]] || die "Could not determine the Docker bridge gateway on eth0."
 
 # Validate corporate return routes. These routes are needed only so replies
 # to incoming SOCKS clients return through the Docker host, not through AWG.
 IFS=',' read -r -a CORP_ARRAY <<< "$CORPORATE_CIDRS"
-(("\${#CORP_ARRAY[@]}" > 0)) || die "No corporate CIDRs configured."
+(("${#CORP_ARRAY[@]}" > 0)) || die "No corporate CIDRs configured."
 CORP_ELEMENTS=()
-for raw_cidr in "\${CORP_ARRAY[@]}"; do
+for raw_cidr in "${CORP_ARRAY[@]}"; do
   cidr="$(python3 - "$raw_cidr" <<'PY'
 import ipaddress, sys
 network = ipaddress.ip_network(sys.argv[1].strip(), strict=False)
@@ -98,7 +99,7 @@ ip route replace "$ENDPOINT_IP/32" via "$GATEWAY" dev eth0
 
 # Install the namespace-local kill switch BEFORE bringing up the tunnel.
 # No host firewall, host route, SSH, or other Docker network is modified.
-CORP_NFT="$(IFS=', '; printf '%s' "\${CORP_ELEMENTS[*]}")"
+CORP_NFT="$(IFS=', '; printf '%s' "${CORP_ELEMENTS[*]}")"
 nft delete table inet socks5_gateway 2>/dev/null || true
 nft -f - <<NFT
 table inet socks5_gateway {
