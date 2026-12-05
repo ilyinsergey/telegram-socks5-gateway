@@ -16,6 +16,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends amneziawg-tools \
     && rm -rf /var/lib/apt/lists/*
 
+RUN mkdir -p /etc/amnezia/amneziawg
+
 COPY entrypoint.sh /usr/local/sbin/awg-netns-entrypoint
 RUN chmod 0755 /usr/local/sbin/awg-netns-entrypoint
 
