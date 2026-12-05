@@ -78,15 +78,15 @@ readonly GATEWAY
 # Route private client networks back through the Docker host. This is not an
 # inbound source ACL: the SOCKS listener is reachable from any client that can
 # reach the internal host bind address.
-IFS=',' read -r -a CORP_ARRAY <<< "$RETURN_CIDRS"
-(("${#CORP_ARRAY[@]}" > 0)) || die "No corporate CIDRs configured."
-CORP_ELEMENTS=()
+IFS=',' read -r -a RETURN_ARRAY <<< "$RETURN_CIDRS"
+(("${#CORP_ARRAY[@]}" > 0)) || die "No private return networks configured."
+RETURN_ELEMENTS=()
 for raw_cidr in "${CORP_ARRAY[@]}"; do
   cidr="$(python3 - "$raw_cidr" <<'PY'
 import ipaddress, sys
 network = ipaddress.ip_network(sys.argv[1].strip(), strict=False)
 if network.version != 4 or network.prefixlen == 0:
-    raise SystemExit("Only specific IPv4 corporate networks are allowed.")
+    raise SystemExit("Only specific IPv4 private return networks are allowed.")
 print(network.with_prefixlen)
 PY
 )" || die "Invalid private return route in RETURN_CIDRS."
@@ -100,7 +100,7 @@ ip route replace "$ENDPOINT_IP/32" via "$GATEWAY" dev eth0
 
 # Install the namespace-local kill switch BEFORE bringing up the tunnel.
 # No host firewall, host route, SSH, or other Docker network is modified.
-CORP_NFT="$(IFS=', '; printf '%s' "${CORP_ELEMENTS[*]}")"
+RETURN_NFT="$(IFS=', '; printf '%s' "${CORP_ELEMENTS[*]}")"
 nft delete table inet socks5_gateway 2>/dev/null || true
 nft -f - <<NFT
 table inet socks5_gateway {
