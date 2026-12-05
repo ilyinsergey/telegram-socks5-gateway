@@ -53,6 +53,79 @@ else
   [[ -f "$PROXY_ENV" && ! -L "$PROXY_ENV" ]] || die "Proxy credential file is not a regular file."
   [[ "$(stat -c '%U' "$PROXY_ENV")" == "root" ]] || die "Proxy credential file must be owned by root."
   [[ "$(stat -c '%a' "$PROXY_ENV")" == "600" ]] || die "Proxy credential file must have mode 600."
+  grep -Eq '^PROXY_LOGIN=[^[:space:]]+
+fi
+
+if [[ -L "$COMPOSE_ENV" ]]; then
+  die "Compose environment path must not be a symbolic link."
+fi
+if [[ ! -e "$COMPOSE_ENV" ]]; then
+  umask 077
+  cat > "$COMPOSE_ENV" <<EOF
+SOCKS5_BIND_IP=$BIND_IP
+SOCKS5_PORT=1080
+RETURN_CIDRS=$DEFAULT_RETURN_CIDRS
+PROXY_ENV_FILE=$PROXY_ENV
+EOF
+  chown root:root "$COMPOSE_ENV"
+  chmod 600 "$COMPOSE_ENV"
+else
+  [[ -f "$COMPOSE_ENV" && ! -L "$COMPOSE_ENV" ]] || die "Compose environment file is not a regular file."
+  [[ "$(stat -c '%U' "$COMPOSE_ENV")" == "root" ]] || die "Compose environment file must be owned by root."
+  [[ "$(stat -c '%a' "$COMPOSE_ENV")" == "600" ]] || die "Compose environment file must have mode 600."
+  # Keep existing administrator-selected bind address, port and return routes.
+  CONFIG_BIND_IP="$(awk -F= '$1 == "SOCKS5_BIND_IP" {print $2}' "$COMPOSE_ENV" | tail -n 1)"
+  [[ "$CONFIG_BIND_IP" == "$BIND_IP" ]] || die "SOCKS5_BIND_IP in .env does not match the current eth0 IPv4 address. Review .env before deployment."
+fi
+
+log "Local SOCKS5 configuration prepared."
+log "Host bind address: $BIND_IP"
+log "SOCKS5 port: 1080/tcp"
+log "Private-network return routes are stored in $COMPOSE_ENV."
+log "Credentials file: $PROXY_ENV (root:root, 600)."
+if [[ "$NEW_CREDENTIALS" -eq 1 ]]; then
+  printf '\nSOCKS5 login: telegram-bot\n'
+  printf 'SOCKS5 password (save it now): %s\n' "$PASSWORD"
+else
+  log "Existing SOCKS5 credentials were preserved and not displayed."
+fi
+log "No containers were started; no host routes, firewall rules, DNS or SSH settings were changed."
+ "$PROXY_ENV" || die "Proxy credential file has no valid PROXY_LOGIN."
+  grep -Eq '^PROXY_PASSWORD=[^[:space:]]+
+fi
+
+if [[ -L "$COMPOSE_ENV" ]]; then
+  die "Compose environment path must not be a symbolic link."
+fi
+if [[ ! -e "$COMPOSE_ENV" ]]; then
+  umask 077
+  cat > "$COMPOSE_ENV" <<EOF
+SOCKS5_BIND_IP=$BIND_IP
+SOCKS5_PORT=1080
+RETURN_CIDRS=$DEFAULT_RETURN_CIDRS
+EOF
+  chown root:root "$COMPOSE_ENV"
+  chmod 600 "$COMPOSE_ENV"
+else
+  [[ -f "$COMPOSE_ENV" && ! -L "$COMPOSE_ENV" ]] || die "Compose environment file is not a regular file."
+  [[ "$(stat -c '%U' "$COMPOSE_ENV")" == "root" ]] || die "Compose environment file must be owned by root."
+  [[ "$(stat -c '%a' "$COMPOSE_ENV")" == "600" ]] || die "Compose environment file must have mode 600."
+  # Keep existing administrator-selected bind address, port and CIDRs.
+fi
+
+log "Local SOCKS5 configuration prepared."
+log "Host bind address: $BIND_IP"
+log "SOCKS5 port: 1080/tcp"
+log "Private-network return routes are stored in $COMPOSE_ENV."
+log "Credentials file: $PROXY_ENV (root:root, 600)."
+if [[ "$NEW_CREDENTIALS" -eq 1 ]]; then
+  printf '\nSOCKS5 login: telegram-bot\n'
+  printf 'SOCKS5 password (save it now): %s\n' "$PASSWORD"
+else
+  log "Existing SOCKS5 credentials were preserved and not displayed."
+fi
+log "No containers were started; no host routes, firewall rules, DNS or SSH settings were changed."
+ "$PROXY_ENV" || die "Proxy credential file has no valid PROXY_PASSWORD."
   NEW_CREDENTIALS=0
 fi
 
