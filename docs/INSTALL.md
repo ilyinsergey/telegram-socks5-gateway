@@ -107,7 +107,7 @@ sudo bash deploy.sh
 - `awg` — отдельный сетевой namespace, AWG интерфейс, маршруты и nftables kill switch;
 - `socks5` — 3proxy, использующий тот же network namespace через Compose `network_mode: service:awg`.
 
-VPN-контейнер использует стандартную Docker bridge-сеть. AWG endpoint должен быть числовым IPv4-адресом, а peer `AllowedIPs` должен включать `0.0.0.0/0`. DNS endpoint до установления туннеля намеренно не используется.
+VPN-контейнер использует стандартную Docker bridge-сеть. AWG endpoint должен быть числовым IPv4-адресом, а peer `AllowedIPs` должен включать `0.0.0.0/0`. DNS endpoint до установления туннеля намеренно не используется. IPv6 остаётся включённым для совместимости с профилями; если `::/0` отсутствует, kill switch блокирует IPv6-выход через обычный Docker gateway.
 
 Default route меняется только внутри сетевого namespace VPN-контейнера. На хосте остаётся исходный маршрут через `eth0`. Kill switch в namespace разрешает исходящий трафик через `awg0`, кроме UDP до endpoint AWG и established/related ответов клиентам в частных RFC1918-сетях. Источники клиентов не фильтруются.
 
