@@ -16,6 +16,8 @@ services:
       - 1.0.0.1
     volumes:
       - /etc/amnezia/amneziawg/awg0.conf:/etc/amnezia/amneziawg/awg0.conf:ro
+    tmpfs:
+      - /run/3proxy:rw,noexec,nosuid,nodev,size=1m,uid=65534,gid=65534
     env_file:
       - ${PROXY_ENV_FILE:-/etc/telegram-socks5-gateway/secrets/proxy.env}
     environment:
