@@ -1,0 +1,18 @@
+# EXPERIMENTAL: validate image config syntax and routing before production.
+services:
+  socks5-vpn:
+    image: ghcr.io/bropines/awg-wireproxy:${IMAGE_TAG:-latest}
+    container_name: telegram-socks5-gateway
+    restart: unless-stopped
+    user: "65532:65532"
+    ports:
+      - "${SOCKS5_BIND:-0.0.0.0}:${SOCKS5_PORT:-1080}:1080/tcp"
+    volumes:
+      - ./secrets/wireproxy.conf:/etc/wireproxy/config:ro
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
