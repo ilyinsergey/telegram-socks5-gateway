@@ -4,7 +4,7 @@ set -Eeuo pipefail
 readonly CONF="/etc/amnezia/amneziawg/awg0.conf"
 readonly IFACE="awg0"
 readonly SOCKS_PORT="1080"
-readonly CORPORATE_CIDRS="${CORPORATE_CIDRS:-172.16.200.0/24,192.168.0.0/23,192.168.4.0/23}"
+readonly RETURN_CIDRS="${RETURN_CIDRS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
 
 log() { printf '[AWG-NETNS] %s\n' "$*"; }
 die() { printf '[AWG-NETNS][ERROR] %s\n' "$*" >&2; exit 1; }
@@ -75,9 +75,10 @@ GATEWAY="$(ip -4 route show default dev eth0 | awk '$1 == "default" && $2 == "vi
 readonly GATEWAY
 [[ -n "$GATEWAY" ]] || die "Could not determine the Docker bridge gateway on eth0."
 
-# Validate corporate return routes. These routes are needed only so replies
-# to incoming SOCKS clients return through the Docker host, not through AWG.
-IFS=',' read -r -a CORP_ARRAY <<< "$CORPORATE_CIDRS"
+# Route private client networks back through the Docker host. This is not an
+# inbound source ACL: the SOCKS listener is reachable from any client that can
+# reach the internal host bind address.
+IFS=',' read -r -a CORP_ARRAY <<< "$RETURN_CIDRS"
 (("${#CORP_ARRAY[@]}" > 0)) || die "No corporate CIDRs configured."
 CORP_ELEMENTS=()
 for raw_cidr in "${CORP_ARRAY[@]}"; do
@@ -88,7 +89,7 @@ if network.version != 4 or network.prefixlen == 0:
     raise SystemExit("Only specific IPv4 corporate networks are allowed.")
 print(network.with_prefixlen)
 PY
-)" || die "Invalid corporate CIDR in CORPORATE_CIDRS."
+)" || die "Invalid private return route in RETURN_CIDRS."
   CORP_ELEMENTS+=("$cidr")
   ip route replace "$cidr" via "$GATEWAY" dev eth0
 done
@@ -103,7 +104,7 @@ CORP_NFT="$(IFS=', '; printf '%s' "${CORP_ELEMENTS[*]}")"
 nft delete table inet socks5_gateway 2>/dev/null || true
 nft -f - <<NFT
 table inet socks5_gateway {
-  set corporate_v4 {
+  set private_return_v4 {
     type ipv4_addr
     flags interval
     elements = { $CORP_NFT }
@@ -114,8 +115,7 @@ table inet socks5_gateway {
     iifname "lo" accept
     iifname "$IFACE" accept
     iifname "eth0" ct state established,related accept
-    iifname "eth0" ip saddr @corporate_v4 tcp dport $SOCKS_PORT ct state new accept
-    iifname "eth0" ip saddr $GATEWAY tcp dport $SOCKS_PORT ct state new accept
+    iifname "eth0" tcp dport $SOCKS_PORT ct state new accept
   }
 
   chain output {
@@ -123,7 +123,7 @@ table inet socks5_gateway {
     oifname "lo" accept
     oifname "$IFACE" accept
     oifname "eth0" ip daddr $ENDPOINT_IP udp dport $ENDPOINT_PORT accept
-    oifname "eth0" ip daddr @corporate_v4 ct state established,related accept
+    oifname "eth0" ip daddr @private_return_v4 ct state established,related accept
   }
 
   chain forward {
