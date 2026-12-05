@@ -35,6 +35,7 @@ text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 section = None
 peer_count = 0
 endpoint = None
+interface_address = None
 allowed = []
 for raw in text.splitlines():
     line = raw.strip()
@@ -49,6 +50,14 @@ for raw in text.splitlines():
     if "=" not in line:
         continue
     key, value = (part.strip() for part in line.split("=", 1))
+    if section == "interface" and key.lower() == "address":
+        for item in value.split(","):
+            try:
+                parsed = ipaddress.ip_interface(item.strip())
+                if parsed.version == 4 and interface_address is None:
+                    interface_address = str(parsed.ip)
+            except ValueError:
+                continue
     if section == "peer" and key.lower() == "endpoint":
         endpoint = value
     if section == "peer" and key.lower() == "allowedips":
@@ -56,6 +65,8 @@ for raw in text.splitlines():
 
 if peer_count != 1 or not endpoint:
     raise SystemExit("Expected exactly one peer with Endpoint.")
+if not interface_address:
+    raise SystemExit("The AWG [Interface] must have an IPv4 Address.")
 match = re.fullmatch(r"([0-9.]+):([0-9]+)", endpoint)
 if not match:
     raise SystemExit("Endpoint must be a numeric IPv4 address and UDP port; hostname/IPv6 endpoints are refused.")
@@ -71,13 +82,15 @@ if "0.0.0.0/0" not in allowed:
 print(str(address))
 print(str(port))
 print("yes" if "::/0" in allowed else "no")
+print(interface_address)
 PY
 ) || die "Could not safely parse the AWG endpoint and AllowedIPs."
 
-[[ "${#PROFILE_FIELDS[@]}" -eq 3 ]] || die "Unexpected AWG profile parser output."
+[[ "${#PROFILE_FIELDS[@]}" -eq 4 ]] || die "Unexpected AWG profile parser output."
 readonly ENDPOINT_IP="${PROFILE_FIELDS[0]}"
 readonly ENDPOINT_PORT="${PROFILE_FIELDS[1]}"
 readonly HAS_IPV6_DEFAULT="${PROFILE_FIELDS[2]}"
+readonly AWG_IPV4="${PROFILE_FIELDS[3]}"
 
 GATEWAY="$(ip -4 route show default dev eth0 | awk '$1 == "default" && $2 == "via" {print $3; exit}')"
 readonly GATEWAY
@@ -148,6 +161,7 @@ nserver 1.1.1.1
 nserver 1.0.0.1
 nscache 65536
 log
+external $AWG_IPV4
 users $PROXY_LOGIN:CL:$PROXY_PASSWORD
 auth strong
 allow $PROXY_LOGIN
