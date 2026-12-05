@@ -31,8 +31,8 @@ jobs:
       - name: Build AWG namespace image
         run: docker build --pull -f docker/awg/Dockerfile -t telegram-socks5-awg:ci docker/awg
 
-      - name: Pull SOCKS5 image
-        run: docker pull ghcr.io/tarampampam/3proxy:2
+      - name: Verify binaries in gateway image
+        run: docker run --rm --entrypoint /bin/bash telegram-socks5-awg:ci -lc 'command -v awg && command -v awg-quick && command -v 3proxy && command -v setpriv'
 
       - name: Validate non-secret proxy example
         run: |
