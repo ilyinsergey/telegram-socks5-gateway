@@ -20,9 +20,16 @@ command -v ip >/dev/null 2>&1 || die "iproute2 is required."
 
 install -d -o root -g root -m 0700 "$SECRET_DIR" "$APP_DIR/config"
 
-BIND_IP="$(ip -4 -o addr show dev eth0 scope global | awk 'NR == 1 {split($4,a,"/"); print a[1]}')"
-[[ -n "$BIND_IP" ]] || die "Could not determine the eth0 IPv4 address."
-[[ "$BIND_IP" != "0.0.0.0" ]] || die "Refusing to bind SOCKS5 to all interfaces."
+mapfile -t ETH0_IPV4 < <(ip -4 -o addr show dev eth0 scope global | awk '{split($4,a,"/"); print a[1]}')
+[[ "${#ETH0_IPV4[@]}" -eq 1 ]] || die "Expected exactly one global IPv4 address on eth0."
+BIND_IP="${ETH0_IPV4[0]}"
+python3 - "$BIND_IP" <<'PY'
+import ipaddress, sys
+address = ipaddress.ip_address(sys.argv[1])
+if address.version != 4 or not address.is_private:
+    raise SystemExit("eth0 must have a private RFC1918 IPv4 address; refusing to publish SOCKS5 on a public interface.")
+PY
+
 
 if [[ -L "$PROXY_ENV" ]]; then
   die "Proxy credential path must not be a symbolic link."
