@@ -24,6 +24,9 @@ BIND_IP="$(ip -4 -o addr show dev eth0 scope global | awk 'NR == 1 {split($4,a,"
 [[ -n "$BIND_IP" ]] || die "Could not determine the eth0 IPv4 address."
 [[ "$BIND_IP" != "0.0.0.0" ]] || die "Refusing to bind SOCKS5 to all interfaces."
 
+if [[ -L "$PROXY_ENV" ]]; then
+  die "Proxy credential path must not be a symbolic link."
+fi
 if [[ ! -e "$PROXY_ENV" ]]; then
   PASSWORD="$(openssl rand -hex 24)"
   umask 077
@@ -41,6 +44,9 @@ else
   NEW_CREDENTIALS=0
 fi
 
+if [[ -L "$COMPOSE_ENV" ]]; then
+  die "Compose environment path must not be a symbolic link."
+fi
 if [[ ! -e "$COMPOSE_ENV" ]]; then
   umask 077
   cat > "$COMPOSE_ENV" <<EOF
