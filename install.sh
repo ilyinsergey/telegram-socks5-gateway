@@ -52,7 +52,8 @@ else
     build-essential
 fi
 
-if ! grep -RqsE '^deb .*ppa\.launchpad(content)?\.net/amnezia/ppa' \
+# Match both traditional .list and modern deb822 .sources files.
+if ! grep -RqsE 'ppa\.launchpad(content)?\.net/amnezia/ppa/ubuntu' \
     /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null; then
   log "Adding official Amnezia PPA."
   add-apt-repository -y "$PPA"
