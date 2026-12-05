@@ -28,6 +28,12 @@ jobs:
           shellcheck install.sh configure-awg.sh configure-proxy.sh deploy.sh
           shellcheck docker/awg/entrypoint.sh
 
+      - name: Build AWG namespace image
+        run: docker build --pull -f docker/awg/Dockerfile -t telegram-socks5-awg:ci docker/awg
+
+      - name: Pull SOCKS5 image
+        run: docker pull ghcr.io/tarampampam/3proxy:2
+
       - name: Validate Compose model
         run: |
           mkdir -p config
