@@ -11,7 +11,7 @@
 ## Архитектура
 
 - AmneziaWG kernel module установлен на хосте.
-- VPN-интерфейс \`awg0\` создаётся внутри отдельного network namespace контейнера.
+- VPN-интерфейс `awg0` создаётся внутри отдельного network namespace контейнера.
 - В этом namespace default route указывает на AWG, а nftables kill switch запрещает прямой выход.
 - 3proxy делит сетевой namespace с VPN-контейнером и предоставляет SOCKS5 с авторизацией.
 - Порт привязывается к внутреннему IPv4 сервера, доступен через внутренний IPv4 адрес интерфейса `eth0`; список клиентов не фильтруется.
@@ -22,96 +22,96 @@
 
 ### Этап 1. Установка AmneziaWG на хост
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 git pull --ff-only
 sudo bash install.sh
-\`\`\`
+```
 
 ### Этап 2. Локальный профиль AWG
 
 Реальный профиль хранится только на сервере:
 
-\`\`\`text
+```text
 /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
-\`\`\`
+```
 
 Права:
 
-\`\`\`bash
+```bash
 sudo chown root:root /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
 sudo chmod 600 /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
-\`\`\`
+```
 
 Подготовить системный конфиг:
 
-\`\`\`bash
+```bash
 git pull --ff-only
 sudo bash configure-awg.sh
-\`\`\`
+```
 
-Скрипт создаёт \`/etc/amnezia/amneziawg/awg0.conf\` с \`Table = off\`, проверяет синтаксис и не запускает VPN.
+Скрипт создаёт `/etc/amnezia/amneziawg/awg0.conf` с `Table = off`, проверяет синтаксис и не запускает VPN.
 
 ### Этап 3. SOCKS5 credentials и локальная конфигурация
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 git pull --ff-only
 sudo bash configure-proxy.sh
-\`\`\`
+```
 
 Скрипт создаёт локальные файлы:
-- \`.env\` — IP привязки, порт и корпоративные CIDR;
-- \`config/proxy.env\` — логин и случайный пароль SOCKS5.
+- `.env` — IP привязки, порт и частные сети для обратной маршрутизации;
+- `config/proxy.env` — логин и случайный пароль SOCKS5.
 
 Оба файла имеют права 600 и исключены из Git. Сохраните пароль, который скрипт покажет при первой генерации.
 
 ### Этап 4. Развёртывание
 
-\`\`\`bash
+```bash
 sudo bash deploy.sh
-\`\`\`
+```
 
 Скрипт проверяет Compose-файл, собирает образ VPN namespace и запускает AWG и SOCKS5, ожидая успешной HTTPS-проверки через VPN.
 
 ## Параметры по умолчанию
 
 - SOCKS5: TCP/1080.
-- Bind IP: IPv4 интерфейса \`eth0\`, автоматически обнаруженный при подготовке.
-- Корпоративные сети: \`172.16.200.0/24\`, \`192.168.0.0/23\`, \`192.168.4.0/23\`.
+- Bind IP: IPv4 интерфейса `eth0`, автоматически обнаруженный при подготовке.
+- Обратные маршруты к частным сетям: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`.
 - DNS: 1.1.1.1 и 1.0.0.1 через AWG namespace.
 - AWG endpoint должен быть числовым IPv4.
-- Peer \`AllowedIPs\` должен содержать \`0.0.0.0/0\`.
+- Peer `AllowedIPs` должен содержать `0.0.0.0/0`.
 
 ## Проверки
 
-\`\`\`bash
+```bash
 sudo docker compose ps
 sudo docker compose logs --tail=100 awg socks5
 sudo docker compose exec awg ip route
 sudo docker compose exec awg nft list table inet socks5_gateway
-\`\`\`
+```
 
 Проверка внешнего IP:
 
-\`\`\`bash
+```bash
 curl --proxy socks5h://telegram-bot:ВАШ_ПАРОЛЬ@172.16.200.57:1080 https://api.ipify.org
-\`\`\`
+```
 
 Подставить пароль локально. Не отправлять его в чат.
 
 ## Остановка
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 sudo docker compose down
-\`\`\`
+```
 
 ## Статус production
 
 Не считать production-ready до успешной проверки:
 - AWG handshake и фактического VPN egress;
-- SOCKS5 auth и ограничения клиентских подсетей;
+- SOCKS5 auth и доступность на внутреннем IPv4 адресе;
 - внешнего IP через SOCKS5;
 - fail-closed при отключении AWG;
 - сохранения SSH, host default route и существующих контейнеров;
