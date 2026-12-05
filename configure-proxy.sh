@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 readonly APP_DIR="/opt/telegram-socks5-gateway"
 readonly SECRET_DIR="/etc/telegram-socks5-gateway/secrets"
-readonly PROXY_ENV="$APP_DIR/config/proxy.env"
+readonly PROXY_ENV="$SECRET_DIR/proxy.env"
 readonly COMPOSE_ENV="$APP_DIR/.env"
 readonly DEFAULT_RETURN_CIDRS="10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
@@ -18,7 +18,7 @@ docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
 command -v openssl >/dev/null 2>&1 || die "openssl is required."
 command -v ip >/dev/null 2>&1 || die "iproute2 is required."
 
-install -d -o root -g root -m 0700 "$SECRET_DIR" "$APP_DIR/config"
+install -d -o root -g root -m 0700 "$SECRET_DIR"
 
 mapfile -t ETH0_IPV4 < <(ip -4 -o addr show dev eth0 scope global | awk '{split($4,a,"/"); print a[1]}')
 [[ "${#ETH0_IPV4[@]}" -eq 1 ]] || die "Expected exactly one global IPv4 address on eth0."
@@ -26,8 +26,13 @@ BIND_IP="${ETH0_IPV4[0]}"
 python3 - "$BIND_IP" <<'PY'
 import ipaddress, sys
 address = ipaddress.ip_address(sys.argv[1])
-if address.version != 4 or not address.is_private:
-    raise SystemExit("eth0 must have a private RFC1918 IPv4 address; refusing to publish SOCKS5 on a public interface.")
+private_networks = [
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+]
+if address.version != 4 or not any(address in network for network in private_networks):
+    raise SystemExit("eth0 must have an RFC1918 IPv4 address; refusing to publish SOCKS5 on a public interface.")
 PY
 
 
