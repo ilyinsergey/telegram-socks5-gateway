@@ -1,18 +1,57 @@
-# EXPERIMENTAL: validate image config syntax and routing before production.
 services:
-  socks5-vpn:
-    image: ghcr.io/bropines/awg-wireproxy:${IMAGE_TAG:-latest}
-    container_name: telegram-socks5-gateway
+  awg:
+    build:
+      context: ./docker/awg
+      dockerfile: Dockerfile
+    image: telegram-socks5-awg:local
+    container_name: telegram-socks5-awg-netns
+    network_mode: bridge
     restart: unless-stopped
-    user: "65532:65532"
-    ports:
-      - "${SOCKS5_BIND:-127.0.0.1}:${SOCKS5_PORT:-1080}:1080/tcp"
-    volumes:
-      - ./secrets/wireproxy.conf:/etc/wireproxy/config:ro
+    cap_add:
+      - NET_ADMIN
     security_opt:
       - no-new-privileges:true
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    dns:
+      - 1.1.1.1
+      - 1.0.0.1
+    volumes:
+      - /etc/amnezia/amneziawg/awg0.conf:/etc/amnezia/amneziawg/awg0.conf:ro
+    environment:
+      CORPORATE_CIDRS: "\${CORPORATE_CIDRS:-172.16.200.0/24,192.168.0.0/23,192.168.4.0/23}"
+    ports:
+      - "\${SOCKS5_BIND_IP:-172.16.200.57}:\${SOCKS5_PORT:-1080}:1080/tcp"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          ip route get 1.1.1.1 | grep -q 'dev awg0' &&
+          nft list table inet socks5_gateway >/dev/null &&
+          curl -4fsS --connect-timeout 5 --max-time 12 https://api.ipify.org >/dev/null
+      interval: 20s
+      timeout: 15s
+      retries: 6
+      start_period: 30s
+    stop_grace_period: 20s
+
+  socks5:
+    image: ghcr.io/tarampampam/3proxy:2
+    container_name: telegram-socks5-proxy
+    network_mode: "service:awg"
+    restart: unless-stopped
+    depends_on:
+      awg:
+        condition: service_healthy
+    env_file:
+      - ./config/proxy.env
+    environment:
+      SOCKS_PORT: "1080"
+      PRIMARY_RESOLVER: "1.1.1.1"
+      SECONDARY_RESOLVER: "1.0.0.1"
+      MAX_CONNECTIONS: "1024"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
