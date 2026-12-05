@@ -13,7 +13,7 @@
 - AmneziaWG kernel module установлен на хосте.
 - VPN-интерфейс `awg0` создаётся внутри отдельного network namespace контейнера.
 - В этом namespace default route указывает на AWG, а nftables kill switch запрещает прямой выход.
-- 3proxy делит сетевой namespace с VPN-контейнером и предоставляет SOCKS5 с авторизацией.
+- Один контейнер поднимает AWG, устанавливает nftables kill switch и только после этого запускает 3proxy с авторизацией от непривилегированного пользователя.
 - Порт привязывается к внутреннему IPv4 адресу интерфейса `eth0`; источники клиентов не фильтруются.
 - Host default route, host DNS, SSH и существующие Docker bridge-сети не меняются.
 - Проект не настраивает iptables.
@@ -88,7 +88,7 @@ sudo bash deploy.sh
 
 ```bash
 sudo docker compose ps
-sudo docker compose logs --tail=100 awg socks5
+sudo docker compose logs --tail=100 awg
 sudo docker compose exec awg ip route
 sudo docker compose exec awg nft list table inet socks5_gateway
 ```
