@@ -11,6 +11,16 @@ cd "$APP_DIR"
 [[ -s /etc/telegram-socks5-gateway/secrets/proxy.env ]] || die "Run configure-proxy.sh first."
 [[ -s "$APP_DIR/.env" ]] || die "Compose .env is missing; run configure-proxy.sh first."
 
+SOCKS5_PORT="$(awk -F= '$1 == "SOCKS5_PORT" {print $2}' "$APP_DIR/.env" | tail -n 1)"
+[[ "$SOCKS5_PORT" =~ ^[0-9]{1,5}$ ]] || die "SOCKS5_PORT in .env is invalid."
+(( SOCKS5_PORT >= 1 && SOCKS5_PORT <= 65535 )) || die "SOCKS5_PORT is out of range."
+while IFS= read -r name; do
+  [[ "$name" == "telegram-socks5-awg-netns" ]] || die "Host port $SOCKS5_PORT is already published by container $name; no existing container was stopped."
+done < <(docker ps --filter "publish=$SOCKS5_PORT" --format '{{.Names}}')
+if ss -H -ltn "sport = :$SOCKS5_PORT" | grep -q .; then
+  die "A host process is already listening on TCP/$SOCKS5_PORT; no existing service was stopped."
+fi
+
 docker compose config --quiet
 log "Building the isolated AmneziaWG network-namespace image."
 docker compose build --pull awg
