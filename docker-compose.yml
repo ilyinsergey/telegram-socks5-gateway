@@ -42,7 +42,7 @@ services:
       awg:
         condition: service_healthy
     env_file:
-      - ./config/proxy.env
+      - ${PROXY_ENV_FILE:-/etc/telegram-socks5-gateway/secrets/proxy.env}
     environment:
       SOCKS_PORT: "1080"
       PRIMARY_RESOLVER: "1.1.1.1"
