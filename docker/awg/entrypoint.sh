@@ -6,8 +6,8 @@ readonly IFACE="awg0"
 readonly SOCKS_PORT="1080"
 readonly RETURN_CIDRS="${RETURN_CIDRS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
 
-log() { printf '[AWG-NETNS] %s\n' "$*"; }
-die() { printf '[AWG-NETNS][ERROR] %s\n' "$*" >&2; exit 1; }
+log() { printf '[GATEWAY] %s\n' "$*"; }
+die() { printf '[GATEWAY][ERROR] %s\n' "$*" >&2; exit 1; }
 
 [[ "$(id -u)" -eq 0 ]] || die "Container entrypoint must run as root."
 [[ -r "$CONF" ]] || die "AWG config is missing: $CONF"
@@ -16,6 +16,12 @@ command -v awg-quick >/dev/null 2>&1 || die "awg-quick is missing."
 command -v ip >/dev/null 2>&1 || die "iproute2 is missing."
 command -v nft >/dev/null 2>&1 || die "nftables is missing."
 command -v python3 >/dev/null 2>&1 || die "python3 is missing."
+command -v 3proxy >/dev/null 2>&1 || die "3proxy is missing."
+command -v setpriv >/dev/null 2>&1 || die "setpriv is missing."
+
+[[ -n "${PROXY_LOGIN:-}" && -n "${PROXY_PASSWORD:-}" ]] || die "SOCKS5 credentials are missing."
+[[ "$PROXY_LOGIN" =~ ^[A-Za-z0-9_.-]+$ ]] || die "PROXY_LOGIN contains unsupported characters."
+[[ "$PROXY_PASSWORD" =~ ^[A-Za-z0-9_-]+$ ]] || die "PROXY_PASSWORD contains unsupported characters."
 
 # Parse only non-secret routing fields. Require a numeric IPv4 endpoint so
 # tunnel bootstrap never needs to send a DNS query outside the tunnel.
@@ -100,7 +106,7 @@ done
 # This is a route inside this container network namespace only.
 ip route replace "$ENDPOINT_IP/32" via "$GATEWAY" dev eth0
 
-# Install the namespace-local kill switch BEFORE bringing up the tunnel.
+# Install the namespace-local kill switch BEFORE bringing up AWG or 3proxy.
 # No host firewall, host route, SSH, or other Docker network is modified.
 RETURN_NFT="$(IFS=', '; printf '%s' "${RETURN_ELEMENTS[*]}")"
 nft delete table inet socks5_gateway 2>/dev/null || true
@@ -134,6 +140,33 @@ table inet socks5_gateway {
 }
 NFT
 
+PROXY_BIN="$(command -v 3proxy)"
+readonly PROXY_BIN
+install -d -o nobody -g nogroup -m 0700 /run/3proxy
+cat > /run/3proxy/3proxy.cfg <<EOF
+nserver 1.1.1.1
+nserver 1.0.0.1
+nscache 65536
+log
+users $PROXY_LOGIN:CL:$PROXY_PASSWORD
+auth strong
+allow $PROXY_LOGIN
+socks -p$SOCKS_PORT -i0.0.0.0
+EOF
+chown nobody:nogroup /run/3proxy/3proxy.cfg
+chmod 600 /run/3proxy/3proxy.cfg
+
+PROXY_PID=""
+cleanup() {
+  if [[ -n "$PROXY_PID" ]]; then
+    kill "$PROXY_PID" 2>/dev/null || true
+    wait "$PROXY_PID" 2>/dev/null || true
+  fi
+  awg-quick down "$IFACE" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+
 log "Namespace kill switch installed."
 log "Starting AmneziaWG interface; host routing remains untouched."
 awg-quick up "$IFACE"
@@ -147,13 +180,16 @@ fi
 ip route get "$ENDPOINT_IP" | grep -q 'dev eth0' || die "AWG endpoint route is not pinned to eth0."
 ip route get 1.1.1.1 | grep -q "dev $IFACE" || die "Default egress is not routed through AWG."
 
-log "AWG namespace is configured; waiting for Docker health checks."
-log "SOCKS traffic is fail-closed if awg0 or the tunnel becomes unavailable."
+log "Starting authenticated 3proxy inside the protected AWG namespace."
+setpriv --reuid 65534 --regid 65534 --clear-groups "$PROXY_BIN" /run/3proxy/3proxy.cfg &
+PROXY_PID=$!
+sleep 1
+kill -0 "$PROXY_PID" 2>/dev/null || die "3proxy failed to start."
 
-# Keep the network namespace alive. AWG itself handles peer reconnection.
-# If the interface is unexpectedly removed, recreate it; the kill switch
-# remains active throughout and prevents direct fallback.
+log "AWG namespace and SOCKS5 are running; outbound traffic is fail-closed."
 while true; do
+  kill -0 "$PROXY_PID" 2>/dev/null || die "3proxy process exited."
+
   if ! ip link show dev "$IFACE" >/dev/null 2>&1; then
     log "awg0 disappeared; attempting a protected recovery."
     awg-quick up "$IFACE" || true
