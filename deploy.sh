@@ -32,7 +32,7 @@ docker compose build --pull awg
 log "Starting the AWG namespace and authenticated SOCKS5 service."
 docker compose up -d --wait --wait-timeout 240
 if ! docker compose exec -T awg bash -c 'for _ in {1..20}; do if (echo > /dev/tcp/127.0.0.1/1080) 2>/dev/null; then exit 0; fi; sleep 1; done; exit 1'; then
-  docker compose logs --tail=80 socks5 >&2 || true
+  docker compose logs --tail=80 awg >&2 || true
   die "SOCKS5 TCP listener did not become ready."
 fi
 log "AWG tunnel healthcheck passed and the SOCKS5 TCP listener is ready."
