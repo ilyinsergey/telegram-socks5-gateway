@@ -64,12 +64,14 @@ if "0.0.0.0/0" not in allowed:
     raise SystemExit("Peer AllowedIPs must include 0.0.0.0/0 for full-tunnel SOCKS egress.")
 print(str(address))
 print(str(port))
+print("yes" if "::/0" in allowed else "no")
 PY
 ) || die "Could not safely parse the AWG endpoint and AllowedIPs."
 
-[[ "${#PROFILE_FIELDS[@]}" -eq 2 ]] || die "Unexpected AWG profile parser output."
+[[ "${#PROFILE_FIELDS[@]}" -eq 3 ]] || die "Unexpected AWG profile parser output."
 readonly ENDPOINT_IP="${PROFILE_FIELDS[0]}"
 readonly ENDPOINT_PORT="${PROFILE_FIELDS[1]}"
+readonly HAS_IPV6_DEFAULT="${PROFILE_FIELDS[2]}"
 
 GATEWAY="$(ip -4 route show default dev eth0 | awk '$1 == "default" && $2 == "via" {print $3; exit}')"
 readonly GATEWAY
@@ -139,6 +141,9 @@ awg-quick up "$IFACE"
 # Force the default route in THIS namespace through AWG. If awg0 disappears,
 # the nftables output policy still drops all non-endpoint traffic on eth0.
 ip route replace default dev "$IFACE"
+if [[ "$HAS_IPV6_DEFAULT" == "yes" ]]; then
+  ip -6 route replace default dev "$IFACE"
+fi
 ip route get "$ENDPOINT_IP" | grep -q 'dev eth0' || die "AWG endpoint route is not pinned to eth0."
 ip route get 1.1.1.1 | grep -q "dev $IFACE" || die "Default egress is not routed through AWG."
 
