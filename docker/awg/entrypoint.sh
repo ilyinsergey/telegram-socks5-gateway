@@ -81,9 +81,9 @@ readonly GATEWAY
 # inbound source ACL: the SOCKS listener is reachable from any client that can
 # reach the internal host bind address.
 IFS=',' read -r -a RETURN_ARRAY <<< "$RETURN_CIDRS"
-(("${#CORP_ARRAY[@]}" > 0)) || die "No private return networks configured."
+(("${#RETURN_ARRAY[@]}" > 0)) || die "No private return networks configured."
 RETURN_ELEMENTS=()
-for raw_cidr in "${CORP_ARRAY[@]}"; do
+for raw_cidr in "${RETURN_ARRAY[@]}"; do
   cidr="$(python3 - "$raw_cidr" <<'PY'
 import ipaddress, sys
 network = ipaddress.ip_network(sys.argv[1].strip(), strict=False)
@@ -92,7 +92,7 @@ if network.version != 4 or network.prefixlen == 0:
 print(network.with_prefixlen)
 PY
 )" || die "Invalid private return route in RETURN_CIDRS."
-  CORP_ELEMENTS+=("$cidr")
+  RETURN_ELEMENTS+=("$cidr")
   ip route replace "$cidr" via "$GATEWAY" dev eth0
 done
 
@@ -102,14 +102,14 @@ ip route replace "$ENDPOINT_IP/32" via "$GATEWAY" dev eth0
 
 # Install the namespace-local kill switch BEFORE bringing up the tunnel.
 # No host firewall, host route, SSH, or other Docker network is modified.
-RETURN_NFT="$(IFS=', '; printf '%s' "${CORP_ELEMENTS[*]}")"
+RETURN_NFT="$(IFS=', '; printf '%s' "${RETURN_ELEMENTS[*]}")"
 nft delete table inet socks5_gateway 2>/dev/null || true
 nft -f - <<NFT
 table inet socks5_gateway {
   set private_return_v4 {
     type ipv4_addr
     flags interval
-    elements = { $CORP_NFT }
+    elements = { $RETURN_NFT }
   }
 
   chain input {
@@ -157,7 +157,12 @@ while true; do
   if ! ip link show dev "$IFACE" >/dev/null 2>&1; then
     log "awg0 disappeared; attempting a protected recovery."
     awg-quick up "$IFACE" || true
+  fi
+  if ! ip route get 1.1.1.1 2>/dev/null | grep -q "dev $IFACE"; then
     ip route replace default dev "$IFACE" 2>/dev/null || true
+  fi
+  if [[ "$HAS_IPV6_DEFAULT" == "yes" ]] && ! ip -6 route get 2606:4700:4700::1111 2>/dev/null | grep -q "dev $IFACE"; then
+    ip -6 route replace default dev "$IFACE" 2>/dev/null || true
   fi
   sleep 15
 done
