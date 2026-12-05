@@ -1,14 +1,73 @@
-# Installation (draft)
+# Установка
 
-This document is a planning checklist, not a production installation procedure yet.
+## Текущий этап: установка компонентов AmneziaWG на хост
 
-Target platform: Ubuntu Server 24.04.
+Поддерживаемая целевая платформа текущего этапа:
+- Ubuntu Server 24.04 LTS
+- amd64 / x86_64
+- systemd
+- доступ root через sudo
+- доступ к Ubuntu APT и официальному PPA Amnezia
 
-Before installation:
-1. Confirm the server has a stable management path and console access.
-2. Export a dedicated AmneziaWG client profile for this internal server.
-3. Store the profile securely; do not upload it to GitHub.
-4. Confirm the approved enterprise source subnets and internal bind address.
-5. Confirm the chosen SOCKS5 implementation and exact image configuration format.
+Установщик `install.sh` выполняет только подготовку хоста для AWG:
 
-The installer must not be used in production until VPN connectivity, SOCKS5 authentication, remote DNS, subnet restrictions, and fail-closed behavior have all been tested.
+1. Проверяет ОС, архитектуру и права root.
+2. Устанавливает заголовки текущего ядра и зависимости DKMS.
+3. Подключает официальный PPA `ppa:amnezia/ppa`.
+4. Устанавливает пакет `amneziawg`.
+5. Проверяет `awg`, `awg-quick` и модуль ядра.
+6. Загружает модуль `amneziawg`.
+7. Создаёт каталоги конфигурации с безопасными правами.
+
+Запуск из клонированного репозитория:
+
+```bash
+git clone https://github.com/ilyinsergey/telegram-socks5-gateway.git
+cd telegram-socks5-gateway
+sudo bash install.sh
+```
+
+Или после обновления существующего клона:
+
+```bash
+git pull --ff-only
+sudo bash install.sh
+```
+
+Проверка результата:
+
+```bash
+awg --version
+awg-quick --help
+modinfo amneziawg
+lsmod | grep '^amneziawg '
+```
+
+Каталоги на хосте:
+- `/etc/telegram-socks5-gateway/awg` — будущие VPN-конфиги.
+- `/etc/telegram-socks5-gateway/secrets` — секреты, доступ только root.
+
+### Границы текущего установщика
+
+На этом этапе установщик **не**:
+- копирует или генерирует клиентский VPN-профиль;
+- поднимает VPN-интерфейс;
+- меняет основной маршрут сервера;
+- меняет nftables, iptables или SSH;
+- создаёт Docker-сети или запускает контейнеры;
+- устанавливает SOCKS5.
+
+Это намеренно: сначала отдельно проверяем поддержку AWG на фактическом ядре сервера. Следующий этап — загрузка отдельного клиентского профиля, проверка туннеля и маршрутизации без изменения default route хоста. Затем будет добавлен SOCKS5 с изоляцией трафика и fail-closed.
+
+## Требования перед production
+
+До использования в production должны быть проверены:
+1. Успешное подключение AWG и handshake.
+2. Доступность DNS через туннель.
+3. Внешний IP запросов через SOCKS5.
+4. Отсутствие прямого выхода SOCKS5 через `eth0` при падении AWG.
+5. Сохранение SSH и основного маршрута хоста.
+6. Автоматический запуск после перезагрузки.
+7. Ограничение доступа к SOCKS5 разрешёнными корпоративными подсетями.
+
+Реальные VPN-профили, приватные ключи, пароли и заполненные `.env` запрещено загружать в GitHub.
