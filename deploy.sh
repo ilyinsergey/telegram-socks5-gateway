@@ -22,7 +22,7 @@ while IFS= read -r name; do
     die "Host port $SOCKS5_PORT is already published by container $name; no existing container was stopped."
   fi
 done < <(docker ps --filter "publish=$SOCKS5_PORT" --format '{{.Names}}')
-if [[ "$OWN_GATEWAY_RUNNING" -eq 0 ]] && ss -H -ltn "sport = :$SOCKS5_PORT" | grep -q .; then
+if [[ "$OWN_GATEWAY_RUNNING" -eq 0 ]] && ss -H -ltn "sport = :$SOCKS5_PORT" | awk 'END {exit NR == 0}'; then
   die "A host process is already listening on TCP/$SOCKS5_PORT; no existing service was stopped."
 fi
 
@@ -31,6 +31,10 @@ log "Building the isolated AmneziaWG network-namespace image."
 docker compose build --pull awg
 log "Starting the AWG namespace and authenticated SOCKS5 service."
 docker compose up -d --wait --wait-timeout 240
-log "Compose reports all services healthy."
-log "The SOCKS5 listener is bound only to the configured eth0 IPv4 address."
+if ! docker compose exec -T awg bash -c 'for attempt in {1..20}; do if (echo > /dev/tcp/127.0.0.1/1080) 2>/dev/null; then exit 0; fi; sleep 1; done; exit 1'; then
+  docker compose logs --tail=80 socks5 >&2 || true
+  die "SOCKS5 TCP listener did not become ready."
+fi
+log "AWG tunnel healthcheck passed and the SOCKS5 TCP listener is ready."
+log "The SOCKS5 listener is bound only to the configured private eth0 IPv4 address."
 log "The Ubuntu host default route and host firewall were not changed."
