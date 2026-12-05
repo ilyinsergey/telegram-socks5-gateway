@@ -64,7 +64,9 @@ fi
 
 apt-get update
 
-CANDIDATE="$(apt-cache policy amneziawg | awk '/Candidate:/ {print $2; exit}')"
+# Do not exit awk early: with pipefail that can SIGPIPE apt-cache and abort
+# the installer before the package installation step.
+CANDIDATE="$(apt-cache policy amneziawg | awk '/Candidate:/ {print $2}')"
 [[ -n "$CANDIDATE" && "$CANDIDATE" != "(none)" ]] ||
   die "Package amneziawg has no install candidate. No VPN configuration was changed."
 
@@ -78,7 +80,9 @@ modinfo amneziawg >/dev/null 2>&1 || die "AmneziaWG kernel module is not availab
 log "Loading AmneziaWG kernel module."
 modprobe amneziawg
 
-lsmod | grep -q '^amneziawg ' || die "AmneziaWG module did not appear in lsmod."
+if ! grep -q '^amneziawg ' <<< "$(lsmod)"; then
+  die "AmneziaWG module did not appear in lsmod."
+fi
 
 install -d -o root -g root -m 0755 /etc/telegram-socks5-gateway
 install -d -o root -g root -m 0700 /etc/telegram-socks5-gateway/secrets
