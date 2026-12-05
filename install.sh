@@ -1,13 +1,90 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-cat >&2 <<'EOF'
-Telegram SOCKS5 Gateway installer is not production-ready yet.
+# Stage 1 installer:
+# - supports only Ubuntu 24.04 amd64
+# - installs the official AmneziaWG package and verifies the kernel module
+# - does NOT import a VPN profile, create routes, change firewall rules,
+#   start a tunnel, or deploy the SOCKS5 service.
 
-The AmneziaWG profile format, container mount layout, SOCKS5 config,
-routing isolation, DNS path, and fail-closed behavior must be validated
-together before this script can make system changes.
+readonly REQUIRED_UBUNTU="24.04"
+readonly PPA="ppa:amnezia/ppa"
 
-No changes have been made to this server.
-EOF
-exit 2
+log()  { printf '[INFO] %s\n' "$*"; }
+warn() { printf '[WARN] %s\n' "$*" >&2; }
+die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
+
+[[ "${EUID}" -eq 0 ]] || die "Run with sudo: sudo bash install.sh"
+
+source /etc/os-release
+[[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "$REQUIRED_UBUNTU" ]] ||
+  die "Supported OS: Ubuntu $REQUIRED_UBUNTU only. Detected: ${PRETTY_NAME:-unknown}"
+
+[[ "$(dpkg --print-architecture)" == "amd64" ]] ||
+  die "Supported architecture: amd64 only."
+
+command -v systemctl >/dev/null 2>&1 || die "systemd is required."
+command -v apt-get >/dev/null 2>&1 || die "APT is required."
+
+KERNEL="$(uname -r)"
+HEADERS="linux-headers-$KERNEL"
+
+log "Target: Ubuntu $VERSION_ID / amd64 / kernel $KERNEL"
+
+if [[ ! -e "/lib/modules/$KERNEL/build" ]]; then
+  log "Installing headers and build prerequisites for the running kernel."
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    software-properties-common \
+    python3-launchpadlib \
+    gnupg2 \
+    dkms \
+    build-essential \
+    "$HEADERS"
+else
+  log "Kernel headers already present."
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    software-properties-common \
+    python3-launchpadlib \
+    gnupg2 \
+    dkms \
+    build-essential
+fi
+
+if ! grep -RqsE '^deb .*ppa\.launchpad(content)?\.net/amnezia/ppa' \
+    /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null; then
+  log "Adding official Amnezia PPA."
+  add-apt-repository -y "$PPA"
+else
+  log "Amnezia PPA already configured."
+fi
+
+apt-get update
+
+CANDIDATE="$(apt-cache policy amneziawg | awk '/Candidate:/ {print $2; exit}')"
+[[ -n "$CANDIDATE" && "$CANDIDATE" != "(none)" ]] ||
+  die "Package amneziawg has no install candidate. No VPN configuration was changed."
+
+log "Installing AmneziaWG package version: $CANDIDATE"
+DEBIAN_FRONTEND=noninteractive apt-get install -y amneziawg
+
+command -v awg >/dev/null 2>&1 || die "Package installed, but awg command is missing."
+command -v awg-quick >/dev/null 2>&1 || die "Package installed, but awg-quick command is missing."
+modinfo amneziawg >/dev/null 2>&1 || die "AmneziaWG kernel module is not available for kernel $KERNEL."
+
+log "Loading AmneziaWG kernel module."
+modprobe amneziawg
+
+lsmod | grep -q '^amneziawg ' || die "AmneziaWG module did not appear in lsmod."
+
+install -d -o root -g root -m 0755 /etc/telegram-socks5-gateway
+install -d -o root -g root -m 0700 /etc/telegram-socks5-gateway/secrets
+install -d -o root -g root -m 0755 /etc/telegram-socks5-gateway/awg
+
+printf '\n'
+log "AmneziaWG host components installed and kernel module loaded."
+log "Configuration directory: /etc/telegram-socks5-gateway"
+warn "No VPN profile was installed or activated."
+warn "No routes, firewall rules, Docker services, or SSH settings were changed."
+warn "SOCKS5 is NOT installed yet; fail-closed routing will be implemented and tested in a later project stage."
