@@ -8,7 +8,7 @@ die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 [[ "$EUID" -eq 0 ]] || die "Run with sudo: sudo bash deploy.sh"
 cd "$APP_DIR"
 [[ -s /etc/amnezia/amneziawg/awg0.conf ]] || die "Prepared AWG config is missing."
-[[ -s "$APP_DIR/config/proxy.env" ]] || die "Run configure-proxy.sh first."
+[[ -s /etc/telegram-socks5-gateway/secrets/proxy.env ]] || die "Run configure-proxy.sh first."
 [[ -s "$APP_DIR/.env" ]] || die "Compose .env is missing; run configure-proxy.sh first."
 
 docker compose config --quiet
