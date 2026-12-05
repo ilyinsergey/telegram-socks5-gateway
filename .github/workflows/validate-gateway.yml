@@ -36,14 +36,8 @@ jobs:
 
       - name: Validate non-secret proxy example
         run: |
-          grep -Eq '^PROXY_LOGIN=[^[:space:]]+        run: |
-          printf 'SOCKS5_BIND_IP=127.0.0.1\nSOCKS5_PORT=1080\nRETURN_CIDRS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16\nPROXY_ENV_FILE=./config/proxy.env.example\n' > .env
-          docker compose config --quiet
- config/proxy.env.example
-          grep -Eq '^PROXY_PASSWORD=[^[:space:]]+        run: |
-          printf 'SOCKS5_BIND_IP=127.0.0.1\nSOCKS5_PORT=1080\nRETURN_CIDRS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16\nPROXY_ENV_FILE=./config/proxy.env.example\n' > .env
-          docker compose config --quiet
- config/proxy.env.example
+          grep -Eq '^PROXY_LOGIN=[^[:space:]]+$' config/proxy.env.example
+          grep -Eq '^PROXY_PASSWORD=[^[:space:]]+$' config/proxy.env.example
 
       - name: Validate Compose model
         run: |
