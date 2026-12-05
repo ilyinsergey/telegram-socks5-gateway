@@ -9,31 +9,31 @@
 - доступ root через sudo
 - доступ к Ubuntu APT и официальному PPA Amnezia
 
-Установщик \`install.sh\` выполняет подготовку хоста:
+Установщик `install.sh` выполняет подготовку хоста:
 
 1. Проверяет ОС, архитектуру и права root.
 2. Устанавливает заголовки текущего ядра и зависимости DKMS.
-3. Подключает официальный PPA \`ppa:amnezia/ppa\`.
-4. Устанавливает пакет \`amneziawg\`.
-5. Проверяет \`awg\`, \`awg-quick\` и модуль ядра.
-6. Загружает модуль \`amneziawg\`.
+3. Подключает официальный PPA `ppa:amnezia/ppa`.
+4. Устанавливает пакет `amneziawg`.
+5. Проверяет `awg`, `awg-quick` и модуль ядра.
+6. Загружает модуль `amneziawg`.
 7. Создаёт каталоги проекта с безопасными правами.
 
 Запуск:
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 git pull --ff-only
 sudo bash install.sh
-\`\`\`
+```
 
 Проверка:
 
-\`\`\`bash
+```bash
 awg --version
 modinfo amneziawg
 lsmod | grep '^amneziawg '
-\`\`\`
+```
 
 ## Этап 2. Безопасная подготовка клиентского профиля
 
@@ -41,57 +41,57 @@ lsmod | grep '^amneziawg '
 
 Исходный профиль должен находиться здесь:
 
-\`\`\`text
+```text
 /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
-\`\`\`
+```
 
 Защитить его:
 
-\`\`\`bash
+```bash
 sudo chown root:root /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
 sudo chmod 600 /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
-\`\`\`
+```
 
 Проверить только метаданные, не выводя содержимое:
 
-\`\`\`bash
+```bash
 sudo stat -c 'Владелец: %U | Права: %a | Размер: %s байт' /etc/telegram-socks5-gateway/secrets/amnezia-awg0.conf
-\`\`\`
+```
 
 Подготовить системный конфиг:
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 git pull --ff-only
 sudo bash configure-awg.sh
-\`\`\`
+```
 
 Скрипт:
 - читает профиль только локально;
 - проверяет владельца root и права 600;
 - проверяет обязательные поля и отклоняет shell hooks;
-- создаёт системный конфиг \`/etc/amnezia/amneziawg/awg0.conf\`;
-- устанавливает \`Table = off\`, чтобы \`awg-quick\` не добавлял маршруты автоматически;
+- создаёт системный конфиг `/etc/amnezia/amneziawg/awg0.conf`;
+- устанавливает `Table = off`, чтобы `awg-quick` не добавлял маршруты автоматически;
 - удаляет директиву DNS из производного конфига, чтобы не менять DNS хоста;
-- проверяет синтаксис через \`awg-quick strip\`, не выводя его результат;
+- проверяет синтаксис через `awg-quick strip`, не выводя его результат;
 - не активирует туннель и не меняет маршруты, firewall, DNS или SSH.
 
-Исходный профиль остаётся на месте и не изменяется. Скрипт отказывается перезаписывать уже существующий \`awg0.conf\`.
+Исходный профиль остаётся на месте и не изменяется. Скрипт отказывается перезаписывать уже существующий `awg0.conf`.
 
 ## Этап 3. Подготовка SOCKS5
 
 После обновления репозитория:
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 git pull --ff-only
 sudo bash configure-proxy.sh
-\`\`\`
+```
 
 Скрипт:
-- определяет IPv4 адрес интерфейса \`eth0\`;
-- создаёт \`config/proxy.env\` с логином \`telegram-bot\` и случайным паролем;
-- создаёт локальный \`.env\` с bind IP, портом и корпоративными CIDR;
+- определяет IPv4 адрес интерфейса `eth0`;
+- создаёт `config/proxy.env` с логином `telegram-bot` и случайным паролем;
+- создаёт локальный `.env` с bind IP, портом и частными сетями для обратной маршрутизации;
 - устанавливает права 600 и владельца root:root;
 - не запускает контейнеры и не меняет маршруты или firewall хоста.
 
@@ -99,34 +99,34 @@ sudo bash configure-proxy.sh
 
 ## Этап 4. Развёртывание
 
-\`\`\`bash
+```bash
 sudo bash deploy.sh
-\`\`\`
+```
 
 Проект создаёт два контейнера:
-- \`awg\` — отдельный сетевой namespace, AWG интерфейс, маршруты и nftables kill switch;
-- \`socks5\` — 3proxy, использующий тот же network namespace через Compose \`network_mode: service:awg\`.
+- `awg` — отдельный сетевой namespace, AWG интерфейс, маршруты и nftables kill switch;
+- `socks5` — 3proxy, использующий тот же network namespace через Compose `network_mode: service:awg`.
 
-VPN-контейнер использует стандартную Docker bridge-сеть. AWG endpoint должен быть числовым IPv4-адресом, а peer \`AllowedIPs\` должен включать \`0.0.0.0/0\`. DNS endpoint до установления туннеля намеренно не используется.
+VPN-контейнер использует стандартную Docker bridge-сеть. AWG endpoint должен быть числовым IPv4-адресом, а peer `AllowedIPs` должен включать `0.0.0.0/0`. DNS endpoint до установления туннеля намеренно не используется.
 
-Default route меняется только внутри сетевого namespace VPN-контейнера. На хосте остаётся исходный маршрут через \`eth0\`. Kill switch в namespace разрешает исходящий трафик через \`awg0\`, кроме UDP до endpoint AWG и established/related ответов клиентам из корпоративных подсетей.
+Default route меняется только внутри сетевого namespace VPN-контейнера. На хосте остаётся исходный маршрут через `eth0`. Kill switch в namespace разрешает исходящий трафик через `awg0`, кроме UDP до endpoint AWG и established/related ответов клиентам в частных RFC1918-сетях. Источники клиентов не фильтруются.
 
 Проверка состояния:
 
-\`\`\`bash
+```bash
 sudo docker compose ps
 sudo docker compose logs --tail=100 awg socks5
 sudo docker compose exec awg ip route
 sudo docker compose exec awg nft list table inet socks5_gateway
-\`\`\`
+```
 
 ## Этап 5. Проверка SOCKS5
 
 Подставьте локально сохранённый пароль:
 
-\`\`\`bash
+```bash
 curl --proxy socks5h://telegram-bot:ВАШ_ПАРОЛЬ@172.16.200.57:1080 https://api.ipify.org
-\`\`\`
+```
 
 Внешний IP должен быть VPN-адресом VPS. Проверить отказ без пароля и с неверным паролем.
 
@@ -134,19 +134,19 @@ curl --proxy socks5h://telegram-bot:ВАШ_ПАРОЛЬ@172.16.200.57:1080 https
 
 ## Остановка
 
-\`\`\`bash
+```bash
 cd /opt/telegram-socks5-gateway
 sudo docker compose down
-\`\`\`
+```
 
-Остановка удаляет контейнеры проекта и их сетевой namespace. Она не удаляет исходный профиль и системный файл \`/etc/amnezia/amneziawg/awg0.conf\`, не меняет host default route и не затрагивает остальные Compose-проекты.
+Остановка удаляет контейнеры проекта и их сетевой namespace. Она не удаляет исходный профиль и системный файл `/etc/amnezia/amneziawg/awg0.conf`, не меняет host default route и не затрагивает остальные Compose-проекты.
 
 ## Границы production
 
 Не считать проект production-ready до проверки:
 1. AWG handshake и реального внешнего IP.
 2. SOCKS5-аутентификации.
-3. Доступа только из разрешённых корпоративных сетей.
+3. Доступности через внутренний IPv4 адрес сервера; источники не фильтруются.
 4. DNS через туннель.
 5. Fail-closed при падении AWG.
 6. Сохранения SSH, основного маршрута хоста и существующих Docker-контейнеров.
