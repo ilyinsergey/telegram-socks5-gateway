@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly APP_DIR="/opt/telegram-socks5-gateway"
+readonly SECRET_DIR="/etc/telegram-socks5-gateway/secrets"
+readonly PROXY_ENV="$APP_DIR/config/proxy.env"
+readonly COMPOSE_ENV="$APP_DIR/.env"
+readonly DEFAULT_CORPORATE_CIDRS="172.16.200.0/24,192.168.0.0/23,192.168.4.0/23"
+
+log() { printf '[INFO] %s\n' "$*"; }
+die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
+
+[[ "$EUID" -eq 0 ]] || die "Run with sudo: sudo bash configure-proxy.sh"
+[[ -d "$APP_DIR/.git" ]] || die "Repository not found at $APP_DIR"
+[[ -s /etc/amnezia/amneziawg/awg0.conf ]] || die "Prepared AWG config is missing."
+command -v docker >/dev/null 2>&1 || die "Docker is not installed."
+docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
+command -v openssl >/dev/null 2>&1 || die "openssl is required."
+command -v ip >/dev/null 2>&1 || die "iproute2 is required."
+
+install -d -o root -g root -m 0700 "$SECRET_DIR" "$APP_DIR/config"
+
+BIND_IP="$(ip -4 -o addr show dev eth0 scope global | awk 'NR == 1 {split($4,a,"/"); print a[1]}')"
+[[ -n "$BIND_IP" ]] || die "Could not determine the eth0 IPv4 address."
+[[ "$BIND_IP" != "0.0.0.0" ]] || die "Refusing to bind SOCKS5 to all interfaces."
+
+if [[ ! -e "$PROXY_ENV" ]]; then
+  PASSWORD="$(openssl rand -hex 24)"
+  umask 077
+  cat > "$PROXY_ENV" <<EOF
+PROXY_LOGIN=telegram-bot
+PROXY_PASSWORD=$PASSWORD
+EOF
+  chown root:root "$PROXY_ENV"
+  chmod 600 "$PROXY_ENV"
+  NEW_CREDENTIALS=1
+else
+  [[ -f "$PROXY_ENV" && ! -L "$PROXY_ENV" ]] || die "Proxy credential file is not a regular file."
+  [[ "$(stat -c '%U' "$PROXY_ENV")" == "root" ]] || die "Proxy credential file must be owned by root."
+  [[ "$(stat -c '%a' "$PROXY_ENV")" == "600" ]] || die "Proxy credential file must have mode 600."
+  NEW_CREDENTIALS=0
+fi
+
+if [[ ! -e "$COMPOSE_ENV" ]]; then
+  umask 077
+  cat > "$COMPOSE_ENV" <<EOF
+SOCKS5_BIND_IP=$BIND_IP
+SOCKS5_PORT=1080
+CORPORATE_CIDRS=$DEFAULT_CORPORATE_CIDRS
+EOF
+  chown root:root "$COMPOSE_ENV"
+  chmod 600 "$COMPOSE_ENV"
+else
+  [[ -f "$COMPOSE_ENV" && ! -L "$COMPOSE_ENV" ]] || die "Compose environment file is not a regular file."
+  [[ "$(stat -c '%U' "$COMPOSE_ENV")" == "root" ]] || die "Compose environment file must be owned by root."
+  [[ "$(stat -c '%a' "$COMPOSE_ENV")" == "600" ]] || die "Compose environment file must have mode 600."
+  # Keep existing administrator-selected bind address, port and CIDRs.
+fi
+
+log "Local SOCKS5 configuration prepared."
+log "Host bind address: $BIND_IP"
+log "SOCKS5 port: 1080/tcp"
+log "Allowed client networks are stored in $COMPOSE_ENV."
+log "Credentials file: $PROXY_ENV (root:root, 600)."
+if [[ "$NEW_CREDENTIALS" -eq 1 ]]; then
+  printf '\nSOCKS5 login: telegram-bot\n'
+  printf 'SOCKS5 password (save it now): %s\n' "$PASSWORD"
+else
+  log "Existing SOCKS5 credentials were preserved and not displayed."
+fi
+log "No containers were started; no host routes, firewall rules, DNS or SSH settings were changed."
