@@ -103,9 +103,7 @@ sudo bash configure-proxy.sh
 sudo bash deploy.sh
 ```
 
-Проект создаёт два контейнера:
-- `awg` — отдельный сетевой namespace, AWG интерфейс, маршруты и nftables kill switch;
-- `socks5` — 3proxy, использующий тот же network namespace через Compose `network_mode: service:awg`.
+Проект создаёт один контейнер `awg`. Его entrypoint сначала устанавливает nftables kill switch, поднимает AWG и маршруты, а затем запускает 3proxy от непривилегированного пользователя. Это исключает гонку запуска VPN и прокси после перезагрузки.
 
 VPN-контейнер использует стандартную Docker bridge-сеть. AWG endpoint должен быть числовым IPv4-адресом, а peer `AllowedIPs` должен включать `0.0.0.0/0`. DNS endpoint до установления туннеля намеренно не используется. IPv6 остаётся включённым для совместимости с профилями; если `::/0` отсутствует, kill switch блокирует IPv6-выход через обычный Docker gateway.
 
@@ -115,7 +113,7 @@ Default route меняется только внутри сетевого namesp
 
 ```bash
 sudo docker compose ps
-sudo docker compose logs --tail=100 awg socks5
+sudo docker compose logs --tail=100 awg
 sudo docker compose exec awg ip route
 sudo docker compose exec awg nft list table inet socks5_gateway
 ```
