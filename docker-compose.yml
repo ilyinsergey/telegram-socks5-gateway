@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     user: "65532:65532"
     ports:
-      - "${SOCKS5_BIND:-0.0.0.0}:${SOCKS5_PORT:-1080}:1080/tcp"
+      - "${SOCKS5_BIND:-127.0.0.1}:${SOCKS5_PORT:-1080}:1080/tcp"
     volumes:
       - ./secrets/wireproxy.conf:/etc/wireproxy/config:ro
     security_opt:
