@@ -8,8 +8,10 @@ die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 [[ "$EUID" -eq 0 ]] || die "Run with sudo: sudo bash deploy.sh"
 cd "$APP_DIR"
 [[ -s /etc/amnezia/amneziawg/awg0.conf ]] || die "Prepared AWG config is missing."
-[[ -s /etc/telegram-socks5-gateway/secrets/proxy.env ]] || die "Run configure-proxy.sh first."
-[[ -s "$APP_DIR/.env" ]] || die "Compose .env is missing; run configure-proxy.sh first."
+log "Preparing or validating local SOCKS5 credentials and Compose settings."
+bash "$APP_DIR/configure-proxy.sh"
+[[ -s /etc/telegram-socks5-gateway/secrets/proxy.env ]] || die "SOCKS5 credentials were not created."
+[[ -s "$APP_DIR/.env" ]] || die "Compose .env was not created."
 
 SOCKS5_PORT="$(awk -F= '$1 == "SOCKS5_PORT" {print $2}' "$APP_DIR/.env" | tail -n 1)"
 [[ "$SOCKS5_PORT" =~ ^[0-9]{1,5}$ ]] || die "SOCKS5_PORT in .env is invalid."
