@@ -5,7 +5,7 @@ readonly APP_DIR="/opt/telegram-socks5-gateway"
 readonly SECRET_DIR="/etc/telegram-socks5-gateway/secrets"
 readonly PROXY_ENV="$APP_DIR/config/proxy.env"
 readonly COMPOSE_ENV="$APP_DIR/.env"
-readonly DEFAULT_CORPORATE_CIDRS="172.16.200.0/24,192.168.0.0/23,192.168.4.0/23"
+readonly DEFAULT_RETURN_CIDRS="10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 log() { printf '[INFO] %s\n' "$*"; }
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
@@ -52,7 +52,7 @@ if [[ ! -e "$COMPOSE_ENV" ]]; then
   cat > "$COMPOSE_ENV" <<EOF
 SOCKS5_BIND_IP=$BIND_IP
 SOCKS5_PORT=1080
-CORPORATE_CIDRS=$DEFAULT_CORPORATE_CIDRS
+RETURN_CIDRS=$DEFAULT_RETURN_CIDRS
 EOF
   chown root:root "$COMPOSE_ENV"
   chmod 600 "$COMPOSE_ENV"
@@ -66,7 +66,7 @@ fi
 log "Local SOCKS5 configuration prepared."
 log "Host bind address: $BIND_IP"
 log "SOCKS5 port: 1080/tcp"
-log "Allowed client networks are stored in $COMPOSE_ENV."
+log "Private-network return routes are stored in $COMPOSE_ENV."
 log "Credentials file: $PROXY_ENV (root:root, 600)."
 if [[ "$NEW_CREDENTIALS" -eq 1 ]]; then
   printf '\nSOCKS5 login: telegram-bot\n'
