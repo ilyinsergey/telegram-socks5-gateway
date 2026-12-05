@@ -16,6 +16,7 @@ die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 
 [[ "${EUID}" -eq 0 ]] || die "Run with sudo: sudo bash install.sh"
 
+# shellcheck source=/etc/os-release
 source /etc/os-release
 [[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "$REQUIRED_UBUNTU" ]] ||
   die "Supported OS: Ubuntu $REQUIRED_UBUNTU only. Detected: ${PRETTY_NAME:-unknown}"
