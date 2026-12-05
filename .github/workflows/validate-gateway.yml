@@ -1,0 +1,36 @@
+name: Validate gateway configuration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  shell-and-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Shell syntax
+        run: |
+          bash -n install.sh configure-awg.sh configure-proxy.sh deploy.sh
+          bash -n docker/awg/entrypoint.sh
+
+      - name: ShellCheck
+        run: |
+          shellcheck install.sh configure-awg.sh configure-proxy.sh deploy.sh
+          shellcheck docker/awg/entrypoint.sh
+
+      - name: Validate Compose model
+        run: |
+          mkdir -p config
+          printf 'PROXY_LOGIN=ci-user\nPROXY_PASSWORD=ci-placeholder\n' > config/proxy.env
+          printf 'SOCKS5_BIND_IP=127.0.0.1\nSOCKS5_PORT=1080\nCORPORATE_CIDRS=172.16.200.0/24,192.168.0.0/23,192.168.4.0/23\n' > .env
+          docker compose config --quiet
