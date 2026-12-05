@@ -1,0 +1,19 @@
+# Secrets and runtime configuration
+.env
+.env.*
+!.env.example
+config/*.conf
+!config/*.example
+secrets/
+backups/
+logs/
+*.key
+*.pem
+*.p12
+*.pfx
+
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
