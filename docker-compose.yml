@@ -20,9 +20,9 @@ services:
     volumes:
       - /etc/amnezia/amneziawg/awg0.conf:/etc/amnezia/amneziawg/awg0.conf:ro
     environment:
-      CORPORATE_CIDRS: "\${CORPORATE_CIDRS:-172.16.200.0/24,192.168.0.0/23,192.168.4.0/23}"
+      CORPORATE_CIDRS: "${CORPORATE_CIDRS:-172.16.200.0/24,192.168.0.0/23,192.168.4.0/23}"
     ports:
-      - "\${SOCKS5_BIND_IP:-172.16.200.57}:\${SOCKS5_PORT:-1080}:1080/tcp"
+      - "${SOCKS5_BIND_IP:-172.16.200.57}:${SOCKS5_PORT:-1080}:1080/tcp"
     healthcheck:
       test:
         - CMD-SHELL
