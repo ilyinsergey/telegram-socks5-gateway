@@ -72,7 +72,7 @@ sudo bash configure-proxy.sh
 sudo bash deploy.sh
 ```
 
-Скрипт проверяет Compose-файл, собирает образ VPN namespace и запускает AWG и SOCKS5, ожидая успешной HTTPS-проверки через VPN.
+Скрипт проверяет Compose-файл и свободный порт, собирает образ VPN namespace, запускает AWG и SOCKS5, ожидает успешной HTTPS-проверки через VPN и готовности TCP-порта SOCKS5.
 
 ## Параметры по умолчанию
 
