@@ -13,5 +13,5 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
       - name: Check shell syntax
         run: |
-          bash -n install.sh update.sh backup.sh diagnose.sh uninstall.sh
-          shellcheck install.sh update.sh backup.sh diagnose.sh uninstall.sh
+          bash -n install.sh configure-awg.sh update.sh backup.sh diagnose.sh uninstall.sh
+          shellcheck install.sh configure-awg.sh update.sh backup.sh diagnose.sh uninstall.sh
